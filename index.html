@@ -1,0 +1,1608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockPulse ERP — WhatsApp POS, Udhaar Khata & Live Inventory</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background-color: #f1f5f9; color: #0f172a; }
+        .erp-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; box-shadow: 0 1px 2px rgba(0,0,0,0.04); }
+        .erp-input { width: 100%; margin-top: 4px; padding: 8px 10px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; color: #0f172a; transition: all 0.2s; }
+        .erp-input:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 2px rgba(37,99,235,0.15); }
+        .auto-filled { background-color: #f0fdf4 !important; border-color: #22c55e !important; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Top Standard Software Navbar -->
+    <nav class="bg-slate-900 text-white px-6 py-3 flex flex-wrap justify-between items-center gap-4 shadow sticky top-0 z-30">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-blue-600 rounded flex items-center justify-center font-bold text-lg">S</div>
+            <div>
+                <h1 class="text-base font-bold tracking-tight">StockPulse ERP <span class="text-xs font-normal bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded ml-1">WHATSAPP POS + FINTECH</span></h1>
+                <p class="text-[11px] text-slate-400">1-Click WhatsApp Receipts • Udhaar Khata • Profit & Dead-Stock Engine</p>
+            </div>
+        </div>
+
+        <!-- Module Switcher Tabs -->
+        <div class="flex items-center bg-slate-800 p-1 rounded-lg border border-slate-700">
+            <button onclick="switchTab('inventory')" id="tabInventoryBtn" class="px-4 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white transition">
+                📦 Inventory & Profit
+            </button>
+            <button onclick="switchTab('billing')" id="tabBillingBtn" class="px-4 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5">
+                🧾 WhatsApp POS & Udhaar
+                <span id="cartBadge" class="bg-emerald-500 text-slate-900 font-bold px-1.5 py-0.2 rounded-full text-[10px]">0</span>
+            </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <button onclick="configureOcrKey()" id="apiKeyBtn" class="px-3 py-1.5 bg-slate-800 hover:bg-indigo-600 text-amber-300 hover:text-white border border-slate-700 rounded text-xs transition" title="Add your free OCR.space API key">
+                🔑 Set Free OCR Key
+            </button>
+            <button onclick="clearAllData()" class="px-3 py-1.5 bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white border border-slate-700 rounded text-xs transition">Reset Data</button>
+        </div>
+    </nav>
+
+    <!-- Local file:// Warning Banner -->
+    <div id="localFileBanner" class="hidden bg-amber-50 border-b border-amber-300 px-6 py-2 text-xs text-amber-900 flex flex-wrap justify-between items-center gap-2">
+        <span>⚠️ <b>Tip:</b> VS Code mein <b>Right-Click &rarr; Open with Live Server</b> use karein ya upar <b>🔑 Set Free OCR Key</b> daalein taaki OCR bina browser block ke fast chale.</span>
+        <button onclick="this.parentElement.remove()" class="text-amber-700 font-bold">✕</button>
+    </div>
+
+    <main class="max-w-7xl w-full mx-auto p-4 md:p-6 flex-1 space-y-6">
+
+        <!-- Upgraded FinTech + Udhaar KPI Strip (6 Cards) -->
+        <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+            <div class="erp-card p-4">
+                <p class="text-[11px] font-medium text-slate-500 uppercase">Stock Retail Value</p>
+                <h2 id="kpiStockValue" class="text-lg font-bold text-slate-900 mt-1">₹0</h2>
+            </div>
+            <div class="erp-card p-4 border-l-4 border-l-amber-500">
+                <p class="text-[11px] font-medium text-slate-500 uppercase">Dead-Stock Locked</p>
+                <h2 id="kpiDeadCapital" class="text-lg font-bold text-amber-600 mt-1">₹0</h2>
+            </div>
+            <div class="erp-card p-4">
+                <p class="text-[11px] font-medium text-slate-500 uppercase">Monthly Sales (30d)</p>
+                <h2 id="kpiMonthlySales" class="text-lg font-bold text-indigo-600 mt-1">₹0</h2>
+            </div>
+            <div class="erp-card p-4 border-l-4 border-l-emerald-500">
+                <p class="text-[11px] font-medium text-slate-500 uppercase">Net Profit (30d)</p>
+                <h2 id="kpiNetProfit" class="text-lg font-bold text-emerald-600 mt-1">₹0</h2>
+            </div>
+            <div class="erp-card p-4 border-l-4 border-l-purple-500">
+                <p class="text-[11px] font-medium text-slate-500 uppercase">Pending Udhaar</p>
+                <h2 id="kpiUdhaarTotal" class="text-lg font-bold text-purple-600 mt-1">₹0</h2>
+            </div>
+            <div class="erp-card p-4">
+                <p class="text-[11px] font-medium text-slate-500 uppercase">Stock / Expiry Alerts</p>
+                <h2 id="kpiNearExpiry" class="text-lg font-bold text-rose-600 mt-1">0 Alerts</h2>
+            </div>
+        </div>
+
+        <!-- ==================== TAB 1: INVENTORY, PROFIT & SALES REPORT ==================== -->
+        <div id="inventorySection" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Left Panel: Direct 1-Step Photo Capture/Upload + Cost/MRP Editable Form (4 cols) -->
+            <div class="lg:col-span-4 space-y-6">
+                <div class="erp-card p-5" id="formCard">
+                    <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
+                        <h3 id="formHeading" class="font-semibold text-sm text-slate-800">1-Step Packet Entry</h3>
+                        <button type="button" id="cancelEditBtn" onclick="cancelEdit()" class="hidden text-xs text-rose-600 hover:underline font-medium">✕ Cancel Edit</button>
+                    </div>
+
+                    <!-- Direct Capture / Upload Box -->
+                    <div class="mb-4 p-3.5 bg-blue-50/80 border border-blue-200 rounded-lg space-y-2.5">
+                        <p class="text-xs font-semibold text-slate-800 text-center">Ek Baar Photo Click Ya Upload Karein</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="cursor-pointer py-2 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold text-center shadow-sm transition">
+                                📷 Click Photo
+                                <input type="file" accept="image/*" capture="environment" onchange="autoScanWholePacket(event, 'inventory')" class="hidden">
+                            </label>
+                            <label class="cursor-pointer py-2 px-3 bg-slate-800 hover:bg-slate-900 text-white rounded-md text-xs font-semibold text-center shadow-sm transition">
+                                📁 Upload Photo
+                                <input type="file" accept="image/*" onchange="autoScanWholePacket(event, 'inventory')" class="hidden">
+                            </label>
+                        </div>
+
+                        <div id="progressBarBox" class="hidden space-y-1 pt-1">
+                            <div class="w-full bg-blue-200 rounded-full h-1.5">
+                                <div id="progressBar" class="bg-blue-600 h-1.5 rounded-full transition-all duration-300" style="width: 25%"></div>
+                            </div>
+                            <p id="smartStatus" class="text-[11px] text-blue-900 font-medium text-center"></p>
+                        </div>
+
+                        <details class="text-[11px] text-slate-500">
+                            <summary class="cursor-pointer hover:text-slate-700 text-center">🔍 View Extracted OCR Text</summary>
+                            <pre id="rawOcrDebug" class="mt-1 p-2 bg-white border border-slate-200 rounded text-[10px] max-h-24 overflow-y-auto whitespace-pre-wrap text-slate-700">No scan yet.</pre>
+                        </details>
+                    </div>
+
+                    <div id="hiddenFileScanner" class="hidden"></div>
+
+                    <form id="productForm" onsubmit="saveProduct(event)" class="space-y-3">
+                        <input type="hidden" id="editingOriginalCode" value="">
+
+                        <div>
+                            <label class="text-xs font-medium text-slate-600">Barcode / QR ID *</label>
+                            <input type="text" id="prodCode" required placeholder="Auto-filled ya manual likhein" class="erp-input font-mono">
+                        </div>
+
+                        <div>
+                            <label class="text-xs font-medium text-slate-600">Brand & Product Name *</label>
+                            <input type="text" id="prodName" required placeholder="Product ka naam" class="erp-input">
+                        </div>
+
+                        <div class="grid grid-cols-3 gap-2">
+                            <div>
+                                <label class="text-[11px] font-medium text-slate-600">Cost Price (₹)</label>
+                                <input type="number" id="prodCost" min="0" step="any" placeholder="Auto 80%" class="erp-input text-xs">
+                            </div>
+                            <div>
+                                <label class="text-[11px] font-medium text-slate-600">MRP / Sell (₹) *</label>
+                                <input type="number" id="prodPrice" required min="1" step="any" placeholder="0.00" class="erp-input text-xs">
+                            </div>
+                            <div>
+                                <label class="text-[11px] font-medium text-slate-600" id="stockLabel">Add Qty *</label>
+                                <input type="number" id="prodStock" required min="0" value="1" class="erp-input text-xs">
+                            </div>
+                        </div>
+
+                        <div class="p-3 bg-slate-50 border border-slate-200 rounded-md space-y-2">
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="text-[11px] font-medium text-slate-600">MFG Date</label>
+                                    <input type="date" id="prodMfg" class="erp-input text-xs">
+                                </div>
+                                <div>
+                                    <label class="text-[11px] font-medium text-slate-600">Expiry Date</label>
+                                    <input type="date" id="prodExp" class="erp-input text-xs">
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between pt-1">
+                                <span class="text-[10px] text-slate-500">Quick Expiry:</span>
+                                <div class="flex gap-1">
+                                    <button type="button" onclick="applyQuickShelfLife(6)" class="px-1.5 py-0.5 bg-white hover:bg-blue-50 border border-slate-300 rounded text-[10px] font-medium">+6M</button>
+                                    <button type="button" onclick="applyQuickShelfLife(12)" class="px-1.5 py-0.5 bg-white hover:bg-blue-50 border border-slate-300 rounded text-[10px] font-medium">+1Yr</button>
+                                    <button type="button" onclick="applyQuickShelfLife(24)" class="px-1.5 py-0.5 bg-white hover:bg-blue-50 border border-slate-300 rounded text-[10px] font-medium">+2Yr</button>
+                                    <button type="button" onclick="applyQuickShelfLife(36)" class="px-1.5 py-0.5 bg-white hover:bg-blue-50 border border-slate-300 rounded text-[10px] font-medium">+3Yr</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" id="submitBtn" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md font-semibold text-xs tracking-wide transition shadow-sm">
+                            ✓ Save to Live Inventory
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Smart Query Box -->
+                <div class="erp-card p-5">
+                    <h3 class="font-semibold text-sm text-slate-800 mb-1">Ask Profit, Udhaar & Inventory</h3>
+                    <p class="text-[11px] text-slate-500 mb-3">Ask: "udhaar", "profit", "dead stock", "sold items", "top product", "expiry"</p>
+                    <div id="chatBox" class="h-28 overflow-y-auto bg-slate-50 p-3 rounded border border-slate-200 text-xs space-y-2 mb-3">
+                        <div class="text-slate-500">System: WhatsApp POS aur Udhaar Khata active hai.</div>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="text" id="userQuery" onkeypress="if(event.key==='Enter') handleQuery()" placeholder="Type your question..." class="erp-input !mt-0 text-xs">
+                        <button onclick="handleQuery()" class="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded text-xs font-medium">Ask</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Active Inventory + Profit/Dead-Stock Analytics + Sold Report (8 cols) -->
+            <div class="lg:col-span-8 space-y-6">
+                
+                <!-- 1. Active Live Inventory Table -->
+                <div class="erp-card overflow-hidden">
+                    <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+                        <div>
+                            <h3 class="font-semibold text-sm text-slate-800">Active Live Inventory (Cost, MRP & Margin)</h3>
+                            <p class="text-[11px] text-slate-500">Bill hone par stock deduct hota hai aur 0 stock items yahan se hat jaate hain</p>
+                        </div>
+                        <span id="itemCountBadge" class="text-xs bg-slate-200 text-slate-700 px-2.5 py-1 rounded font-medium">0 Products</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-500 border-b border-slate-200 uppercase text-[11px]">
+                                <tr>
+                                    <th class="py-3 px-4">Code</th>
+                                    <th class="py-3 px-4">Product Name</th>
+                                    <th class="py-3 px-4">Cost / MRP</th>
+                                    <th class="py-3 px-4">Margin</th>
+                                    <th class="py-3 px-4">Stock</th>
+                                    <th class="py-3 px-4">MFG / EXP</th>
+                                    <th class="py-3 px-4 text-right">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inventoryTableBody" class="divide-y divide-slate-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 2. Weekly & Monthly Sold Quantity + Net Profit Report -->
+                <div class="erp-card overflow-hidden border-l-4 border-l-emerald-600">
+                    <div class="px-5 py-3.5 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2 bg-emerald-50/50">
+                        <div>
+                            <h3 class="font-semibold text-sm text-slate-900">📊 Sold Products & Net Profit Report (Weekly & Monthly)</h3>
+                            <p class="text-[11px] text-slate-600">Har product ki exact bikri quantity aur kamaya gaya Net Profit (₹)</p>
+                        </div>
+                        <button onclick="exportSalesCSV()" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs font-medium shadow-2xs">
+                            ⬇ Download Profit & Sales CSV
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 uppercase text-[11px]">
+                                <tr>
+                                    <th class="py-3 px-4">Product Name</th>
+                                    <th class="py-3 px-4 text-center text-emerald-700">7d Qty</th>
+                                    <th class="py-3 px-4 text-center text-blue-700">30d Qty</th>
+                                    <th class="py-3 px-4 text-right">Revenue (₹)</th>
+                                    <th class="py-3 px-4 text-right text-emerald-700">Net Profit (₹)</th>
+                                    <th class="py-3 px-4 text-center">Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="soldReportTableBody" class="divide-y divide-slate-200"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- 3. FinTech Actionable Engine -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="erp-card p-4">
+                        <h4 class="font-semibold text-xs uppercase text-slate-500 mb-3">Revenue vs Net Profit by Product (₹)</h4>
+                        <canvas id="salesChart" height="185"></canvas>
+                    </div>
+                    <div class="erp-card p-4 flex flex-col justify-between">
+                        <div>
+                            <h4 class="font-semibold text-xs uppercase text-slate-500 mb-3">💰 Profit, Dead-Stock & Combo Optimizer</h4>
+                            <div id="mathInsightsBox" class="space-y-2 text-xs"></div>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-3 pt-2 border-t border-slate-100">
+                            Deterministic FinTech Engine: Margin Analysis + Capital Lock + Combo Bundling.
+                        </p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- ==================== TAB 2: WHATSAPP POS BILLING & UDHAAR KHATA ==================== -->
+        <div id="billingSection" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Left Panel: Add Items + Udhaar Khata Ledger + Past Bills (5 cols) -->
+            <div class="lg:col-span-5 space-y-6">
+                <div class="erp-card p-5 space-y-4">
+                    <div class="border-b border-slate-100 pb-3">
+                        <h3 class="font-semibold text-sm text-slate-800">Add Items to Customer Bill</h3>
+                        <p class="text-[11px] text-slate-500">Live inventory se item select karein ya barcode photo scan karein</p>
+                    </div>
+
+                    <div>
+                        <label class="text-xs font-medium text-slate-600">Select Available Product</label>
+                        <div class="flex gap-2 mt-1">
+                            <select id="billingProductSelect" class="erp-input !mt-0 flex-1">
+                                <option value="">-- Choose In-Stock Product --</option>
+                            </select>
+                            <button onclick="addSelectedDropdownToBill()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-semibold">
+                                + Add
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="p-3 bg-slate-50 border border-dashed border-slate-300 rounded-lg text-center space-y-2">
+                        <p class="text-xs font-semibold text-slate-700">Ya Billing Counter Par Packet Photo Scan Karein</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="cursor-pointer py-1.5 px-3 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-medium">
+                                📷 Click Barcode
+                                <input type="file" accept="image/*" capture="environment" onchange="autoScanWholePacket(event, 'billing')" class="hidden">
+                            </label>
+                            <label class="cursor-pointer py-1.5 px-3 bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 rounded text-xs font-medium">
+                                📁 Upload Barcode
+                                <input type="file" accept="image/*" onchange="autoScanWholePacket(event, 'billing')" class="hidden">
+                            </label>
+                        </div>
+                        <p id="billingScanStatus" class="text-[11px] text-blue-700 font-medium hidden"></p>
+                    </div>
+
+                    <div>
+                        <p class="text-[11px] font-medium text-slate-500 mb-2">Quick Tap In-Stock Items:</p>
+                        <div id="quickBillChips" class="flex flex-wrap gap-1.5"></div>
+                    </div>
+                </div>
+
+                <!-- Udhaar (Credit Khata) Pending Ledger -->
+                <div class="erp-card p-5 border-l-4 border-l-purple-600">
+                    <div class="flex justify-between items-center mb-3">
+                        <div>
+                            <h3 class="font-semibold text-sm text-purple-900">📒 Udhaar Khata (Pending Credit)</h3>
+                            <p class="text-[11px] text-slate-500">1-Click WhatsApp Payment Reminder</p>
+                        </div>
+                        <span id="udhaarCountBadge" class="text-[11px] bg-purple-100 text-purple-800 px-2 py-0.5 rounded font-semibold">0 Pending</span>
+                    </div>
+                    <div id="udhaarList" class="space-y-2.5 max-h-56 overflow-y-auto pr-1">
+                        <p class="text-xs text-slate-400 text-center py-3">Abhi koi pending udhaar nahi hai.</p>
+                    </div>
+                </div>
+
+                <!-- Recent Billed Invoices with WhatsApp Share Button -->
+                <div class="erp-card p-5">
+                    <div class="flex justify-between items-center mb-3">
+                        <h3 class="font-semibold text-sm text-slate-800">Billed Invoices (WhatsApp & Print)</h3>
+                        <span id="invoiceCountLabel" class="text-[11px] text-slate-500">0 Invoices</span>
+                    </div>
+                    <div id="invoiceHistoryList" class="space-y-2.5 max-h-72 overflow-y-auto pr-1">
+                        <p class="text-xs text-slate-400 text-center py-4">Abhi koi bill generate nahi hua hai.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Panel: Customer Invoice Builder (7 cols) -->
+            <div class="lg:col-span-7">
+                <div class="erp-card p-6">
+                    <div class="flex justify-between items-start border-b border-slate-200 pb-4 mb-4">
+                        <div>
+                            <h2 class="text-lg font-bold text-slate-900">TAX INVOICE / WHATSAPP BILL</h2>
+                            <p class="text-xs text-slate-500">StockPulse Retail POS • Auto-WhatsApp Receipt + Live Stock Sync</p>
+                        </div>
+                        <div class="text-right text-xs">
+                            <p class="font-mono font-semibold text-slate-700" id="currentBillNo">INV-1001</p>
+                            <p class="text-slate-500" id="currentBillDate"></p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                        <div>
+                            <label class="text-[11px] font-medium text-slate-600">Customer Name</label>
+                            <input type="text" id="custName" placeholder="Walk-in Customer" class="erp-input text-xs">
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-medium text-slate-600">WhatsApp Number (10-digit)</label>
+                            <input type="tel" id="custPhone" placeholder="e.g. 9876543210" class="erp-input text-xs">
+                        </div>
+                        <div>
+                            <label class="text-[11px] font-medium text-slate-600">Payment Mode</label>
+                            <select id="paymentMode" class="erp-input text-xs">
+                                <option value="UPI">UPI / QR (Paid)</option>
+                                <option value="Cash">Cash (Paid)</option>
+                                <option value="Card">Card (Paid)</option>
+                                <option value="Udhaar (Credit)">📒 Udhaar (Credit Khata)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="overflow-x-auto border border-slate-200 rounded-lg mb-4">
+                        <table class="w-full text-left text-xs">
+                            <thead class="bg-slate-100 text-slate-600 uppercase text-[11px] border-b border-slate-200">
+                                <tr>
+                                    <th class="py-2.5 px-3">#</th>
+                                    <th class="py-2.5 px-3">Product Details</th>
+                                    <th class="py-2.5 px-3 text-right">Rate (₹)</th>
+                                    <th class="py-2.5 px-3 text-center">Qty</th>
+                                    <th class="py-2.5 px-3 text-right">Amount (₹)</th>
+                                    <th class="py-2.5 px-3 text-center">Remove</th>
+                                </tr>
+                            </thead>
+                            <tbody id="billCartBody" class="divide-y divide-slate-200">
+                                <tr><td colspan="6" class="py-8 text-center text-slate-400">Bill mein koi item nahi hai. Left panel se item add karein.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="flex flex-col md:flex-row justify-between items-end gap-4 border-t border-slate-200 pt-4">
+                        <div class="flex gap-3 w-full md:w-auto">
+                            <div>
+                                <label class="text-[11px] text-slate-500">Discount (₹)</label>
+                                <input type="number" id="billDiscount" value="0" min="0" oninput="renderBillCart()" class="erp-input w-24 text-xs">
+                            </div>
+                            <div>
+                                <label class="text-[11px] text-slate-500">GST (%)</label>
+                                <select id="billGst" onchange="renderBillCart()" class="erp-input w-24 text-xs">
+                                    <option value="0">0% (Incl.)</option>
+                                    <option value="5">5% GST</option>
+                                    <option value="12">12% GST</option>
+                                    <option value="18">18% GST</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="w-full md:w-64 space-y-1.5 text-xs">
+                            <div class="flex justify-between text-slate-600">
+                                <span>Subtotal:</span>
+                                <span id="billSubtotal" class="font-medium">₹0.00</span>
+                            </div>
+                            <div class="flex justify-between text-slate-600">
+                                <span>GST Amount:</span>
+                                <span id="billGstAmt" class="font-medium">₹0.00</span>
+                            </div>
+                            <div class="flex justify-between text-slate-600">
+                                <span>Discount:</span>
+                                <span id="billDiscAmt" class="font-medium text-emerald-600">-₹0.00</span>
+                            </div>
+                            <div class="flex justify-between text-base font-bold text-slate-900 border-t border-slate-300 pt-2">
+                                <span>Grand Total:</span>
+                                <span id="billGrandTotal" class="text-blue-600">₹0.00</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 flex flex-wrap justify-end gap-3">
+                        <button onclick="clearBillCart()" class="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-md text-xs font-semibold">
+                            Clear Cart
+                        </button>
+                        <button onclick="completeCheckout(false)" class="px-4 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-md text-xs font-semibold shadow-sm transition">
+                            ✓ Save Bill Only
+                        </button>
+                        <button onclick="completeCheckout(true)" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold shadow-md transition flex items-center gap-1.5">
+                            <span>📲</span> Complete Bill & Send on WhatsApp
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+<script>
+    let products = JSON.parse(localStorage.getItem('stockpulse_live_v6')) || [];
+    let invoices = JSON.parse(localStorage.getItem('stockpulse_invoices_v1')) || [];
+    let customOcrApiKey = localStorage.getItem('stockpulse_ocr_key') || '';
+    let billCart = [];
+    let salesChart = null;
+
+    if (window.location.protocol === 'file:') {
+        document.getElementById('localFileBanner').classList.remove('hidden');
+    }
+    updateApiKeyButtonUI();
+
+    function updateApiKeyButtonUI() {
+        const btn = document.getElementById('apiKeyBtn');
+        if (customOcrApiKey) {
+            btn.innerText = "🔑 OCR Key Active";
+            btn.className = "px-3 py-1.5 bg-emerald-950 text-emerald-300 border border-emerald-700 rounded text-xs transition";
+        } else {
+            btn.innerText = "🔑 Set Free OCR Key";
+            btn.className = "px-3 py-1.5 bg-slate-800 hover:bg-indigo-600 text-amber-300 hover:text-white border border-slate-700 rounded text-xs transition";
+        }
+    }
+
+    function configureOcrKey() {
+        const key = prompt(
+            "Apni Free OCR.space API Key enter karein (https://ocr.space/ocrapi se 30 sec mein milti hai).\nBlank chhodne par default/local mode chalega:",
+            customOcrApiKey
+        );
+        if (key !== null) {
+            customOcrApiKey = key.trim();
+            localStorage.setItem('stockpulse_ocr_key', customOcrApiKey);
+            updateApiKeyButtonUI();
+        }
+    }
+
+    function saveData() {
+        localStorage.setItem('stockpulse_live_v6', JSON.stringify(products));
+        localStorage.setItem('stockpulse_invoices_v1', JSON.stringify(invoices));
+        renderAll();
+    }
+
+    function clearAllData() {
+        if (confirm("Saara live inventory, bills, udhaar aur profit data reset karein?")) {
+            products = [];
+            invoices = [];
+            billCart = [];
+            cancelEdit();
+            saveData();
+        }
+    }
+
+    function switchTab(tab) {
+        const invSec = document.getElementById('inventorySection');
+        const billSec = document.getElementById('billingSection');
+        const invBtn = document.getElementById('tabInventoryBtn');
+        const billBtn = document.getElementById('tabBillingBtn');
+
+        if (tab === 'inventory') {
+            invSec.classList.remove('hidden');
+            billSec.classList.add('hidden');
+            invBtn.className = "px-4 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white transition";
+            billBtn.className = "px-4 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition flex items-center gap-1.5";
+            renderAll();
+        } else {
+            invSec.classList.add('hidden');
+            billSec.classList.remove('hidden');
+            billBtn.className = "px-4 py-1.5 rounded-md text-xs font-semibold bg-blue-600 text-white transition flex items-center gap-1.5";
+            invBtn.className = "px-4 py-1.5 rounded-md text-xs font-semibold text-slate-300 hover:text-white transition";
+            refreshBillingControls();
+        }
+    }
+
+    // ==================== WHATSAPP DIGITAL RECEIPT & UDHAAR REMINDER ENGINE ====================
+
+    function formatIndianPhoneForWhatsApp(rawPhone) {
+        if (!rawPhone) return '';
+        const digits = rawPhone.replace(/\D/g, '');
+        if (digits.length === 10) return '91' + digits;
+        if (digits.length === 12 && digits.startsWith('91')) return digits;
+        return digits;
+    }
+
+    function sendInvoiceOnWhatsApp(billNo) {
+        const inv = invoices.find(i => i.billNo === billNo);
+        if (!inv) return;
+
+        let phone = formatIndianPhoneForWhatsApp(inv.customerPhone);
+        if (!phone || phone.length < 10) {
+            const entered = prompt("Customer ka 10-digit WhatsApp mobile number enter karein:", "");
+            if (!entered) return;
+            phone = formatIndianPhoneForWhatsApp(entered);
+            inv.customerPhone = entered.trim();
+            saveData();
+        }
+
+        const isPendingUdhaar = inv.paymentMode === 'Udhaar (Credit)' && !inv.udhaarSettled;
+        const itemLines = inv.items.map((it, idx) => `${idx + 1}. ${it.name} (x${it.qty}) - ₹${it.total.toFixed(2)}`).join('\n');
+
+        const msg =
+`*🧾 STOCKPULSE RETAIL — DIGITAL BILL*
+--------------------------------
+*Bill No:* ${inv.billNo}
+*Date:* ${inv.date}
+*Customer:* ${inv.customerName}
+*Status:* ${isPendingUdhaar ? '📒 UDHAAR (PENDING)' : `✅ PAID (${inv.paymentMode})`}
+--------------------------------
+*Items Purchased:*
+${itemLines}
+--------------------------------
+Subtotal: ₹${inv.subtotal.toFixed(2)}
+${inv.gstAmt > 0 ? `GST: ₹${inv.gstAmt.toFixed(2)}\n` : ''}${inv.discount > 0 ? `Discount: -₹${inv.discount.toFixed(2)}\n` : ''}*GRAND TOTAL: ₹${inv.grandTotal.toFixed(2)}*
+--------------------------------
+Thank you for shopping with us! 🙏`;
+
+        const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+        window.open(waUrl, '_blank');
+    }
+
+    function sendUdhaarReminderWhatsApp(billNo) {
+        const inv = invoices.find(i => i.billNo === billNo);
+        if (!inv) return;
+
+        let phone = formatIndianPhoneForWhatsApp(inv.customerPhone);
+        if (!phone || phone.length < 10) {
+            const entered = prompt("Customer ka 10-digit WhatsApp number enter karein:", "");
+            if (!entered) return;
+            phone = formatIndianPhoneForWhatsApp(entered);
+            inv.customerPhone = entered.trim();
+            saveData();
+        }
+
+        const msg =
+`Namaste *${inv.customerName}* ji 🙏,
+Yeh ek gentle payment reminder hai *StockPulse Retail* ki taraf se:
+
+*Bill No:* ${inv.billNo} (${inv.date})
+*Pending Udhaar Amount:* *₹${inv.grandTotal.toFixed(2)}*
+
+Kripya jald se jald UPI ya Cash dwara payment clear karein. Dhanyawaad!`;
+
+        window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
+    }
+
+    function markUdhaarPaid(billNo) {
+        const inv = invoices.find(i => i.billNo === billNo);
+        if (!inv) return;
+        if (confirm(`Kya ${inv.customerName} ne ₹${inv.grandTotal.toFixed(2)} ka udhaar payment kar diya hai?`)) {
+            inv.udhaarSettled = true;
+            inv.paymentMode = 'UPI/Cash (Udhaar Settled)';
+            saveData();
+            refreshBillingControls();
+        }
+    }
+
+    // ==================== OCR & EXTRACTION ENGINE ====================
+
+    function setProgress(pct, msg) {
+        document.getElementById('progressBarBox').classList.remove('hidden');
+        document.getElementById('progressBar').style.width = pct + '%';
+        document.getElementById('smartStatus').innerText = msg;
+    }
+
+    function highlightField(id, val) {
+        const el = document.getElementById(id);
+        if (val !== null && val !== undefined && val !== '') {
+            el.value = val;
+            el.classList.add('auto-filled');
+            setTimeout(() => el.classList.remove('auto-filled'), 2500);
+        }
+    }
+
+    function applyQuickShelfLife(months) {
+        const mfgVal = document.getElementById('prodMfg').value;
+        if (!mfgVal) { alert("Pehle MFG Date select ya scan karein!"); return; }
+        highlightField('prodExp', addMonths(mfgVal, months));
+    }
+
+    function compressForFastVision(file) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => {
+                const canvas = document.createElement('canvas');
+                const maxDim = 1280;
+                const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                canvas.width = Math.round(img.width * scale);
+                canvas.height = Math.round(img.height * scale);
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                canvas.toBlob((blob) => {
+                    resolve({ imgElement: img, blob, dataUrl: canvas.toDataURL('image/jpeg', 0.85) });
+                }, 'image/jpeg', 0.85);
+            };
+            img.src = URL.createObjectURL(file);
+        });
+    }
+
+    async function fastScanBarcode(file, imgElement) {
+        if ('BarcodeDetector' in window) {
+            try {
+                const detector = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'qr_code', 'code_128', 'upc_a'] });
+                const barcodes = await detector.detect(imgElement);
+                if (barcodes.length > 0) return barcodes[0].rawValue;
+            } catch (e) {}
+        }
+        try {
+            const scanner = new Html5Qrcode("hiddenFileScanner");
+            const code = await Promise.race([
+                scanner.scanFile(file, false),
+                new Promise((_, rej) => setTimeout(() => rej('timeout'), 1500))
+            ]);
+            scanner.clear().catch(() => {});
+            return code;
+        } catch (e) { return null; }
+    }
+
+    async function extractPacketTextDirectly(blob, dataUrl) {
+        const keyToUse = customOcrApiKey || 'helloworld';
+        try {
+            const formData = new FormData();
+            formData.append('file', blob, 'packet.jpg');
+            formData.append('apikey', keyToUse);
+            formData.append('OCREngine', '2');
+            formData.append('detectOrientation', 'true');
+            formData.append('scale', 'true');
+
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 8000);
+
+            const res = await fetch('https://api.ocr.space/parse/image', { method: 'POST', body: formData, signal: ctrl.signal });
+            clearTimeout(timer);
+
+            if (res.ok) {
+                const json = await res.json();
+                if (json && !json.IsErroredOnProcessing && json.ParsedResults && json.ParsedResults[0]?.ParsedText) {
+                    const txt = json.ParsedResults[0].ParsedText.trim();
+                    if (txt.length > 5) return { text: txt, status: 'Cloud OCR' };
+                }
+            }
+        } catch (e) {}
+
+        try {
+            const res = await Tesseract.recognize(dataUrl, 'eng');
+            if (res?.data?.text) return { text: res.data.text.trim(), status: 'Local OCR' };
+        } catch (e) {}
+
+        return { text: '', status: 'Rate-Limited (Click 🔑 Set Free OCR Key)' };
+    }
+
+    function normalizeOCRText(raw) {
+        return raw.toUpperCase()
+            .replace(/\b5EP\b/g, 'SEP').replace(/\bFE8\b/g, 'FEB').replace(/\b0CT\b/g, 'OCT')
+            .replace(/\bN0V\b/g, 'NOV').replace(/\bJ4N\b/g, 'JAN').replace(/\bM4R\b/g, 'MAR')
+            .replace(/\bM4Y\b/g, 'MAY').replace(/\bJU1\b/g, 'JUL').replace(/\b4UG\b/g, 'AUG')
+            .replace(/[\|\[\]\(\)#\*]/g, ' ');
+    }
+
+    function parseFlexibleDate(token) {
+        const months = { JAN:'01', FEB:'02', MAR:'03', APR:'04', MAY:'05', JUN:'06', JUL:'07', AUG:'08', SEP:'09', OCT:'10', NOV:'11', DEC:'12' };
+        token = token.trim();
+
+        const mText = token.match(/(?:(\d{1,2})[\s\/\-\.]*)?(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s\/\-\.]*(\d{2,4})/);
+        if (mText) {
+            const d = mText[1] ? mText[1].padStart(2, '0') : '01';
+            const m = months[mText[2]];
+            const y = mText[3].length === 2 ? '20' + mText[3] : mText[3];
+            if (Number(y) >= 2023 && Number(y) <= 2036 && Number(d) >= 1 && Number(d) <= 31) return `${y}-${m}-${d}`;
+        }
+
+        const parts = token.split(/[\/\-\.]/);
+        if (parts.length === 3) {
+            let y = parts[2].length === 2 ? '20' + parts[2] : parts[2];
+            let m = parts[1].padStart(2, '0');
+            let d = parts[0].padStart(2, '0');
+            if (Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31 && Number(y) >= 2023 && Number(y) <= 2036) return `${y}-${m}-${d}`;
+        } else if (parts.length === 2) {
+            let y = parts[1].length === 2 ? '20' + parts[1] : parts[1];
+            let m = parts[0].padStart(2, '0');
+            if (Number(m) >= 1 && Number(m) <= 12 && Number(y) >= 2023 && Number(y) <= 2036) return `${y}-${m}-01`;
+        }
+        return null;
+    }
+
+    function addMonths(isoDate, mAdd) {
+        const [y, m, d] = isoDate.split('-').map(Number);
+        const dt = new Date(y, (m - 1) + mAdd, d);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    function addDays(isoDate, dAdd) {
+        const [y, m, d] = isoDate.split('-').map(Number);
+        const dt = new Date(y, m - 1, d + dAdd);
+        return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+    }
+
+    function extractIndianMRP(rawText) {
+        const lines = rawText.toUpperCase().split(/\r?\n/);
+        for (const line of lines) {
+            if (line.includes('UNIT') || line.includes('PER ')) continue;
+            if (/M\.?\s*R\.?\s*P/.test(line)) {
+                const cleanedLine = line.replace(/\b\d{1,2}[\/\-]\d{2,4}\b/g, '').replace(/\b20\d{2}\b/g, '');
+                const numMatch = cleanedLine.match(/(?:RS\.?|₹|R|F)?\s*(\d{1,4}(?:\.\d{1,2})?)/);
+                if (numMatch) {
+                    const val = Number(numMatch[1]);
+                    if (val >= 1 && val <= 10000) return val;
+                }
+            }
+        }
+
+        const flat = rawText.toUpperCase().replace(/\s+/g, ' ');
+        const patterns = [
+            /M\.?\s*R\.?\s*P\.?[^0-9]{0,20}(\d{1,4}(?:\.\d{1,2})?)/,
+            /(?:RS\.?|₹)\s*(\d{1,4}(?:\.\d{1,2})?)\s*(?:\/\-|\(|INCL)/,
+            /(\d{1,4})\s*\/\-/,
+            /(\d{1,4}\.\d{2})\s*(?:₹|RS|\/|\()/
+        ];
+        for (const rx of patterns) {
+            const m = flat.match(rx);
+            if (m) {
+                const val = Number(m[1]);
+                if (val >= 1 && val <= 10000) return val;
+            }
+        }
+        return null;
+    }
+
+    function extractFlexibleIndianMetadata(rawText) {
+        const clean = normalizeOCRText(rawText).replace(/\s+/g, ' ');
+        const eanMatch = clean.replace(/\s+/g, '').match(/(890\d{10}|629\d{10}|\d{13})/);
+        const barcode = eanMatch ? eanMatch[1] : null;
+
+        const datePattern = /\b(?:\d{1,2}[\s\/\-\.])?(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s\/\-\.]*\d{2,4}\b|\b\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}\b|\b\d{1,2}[\/\-\.]\d{2,4}\b/g;
+        const rawTokens = clean.match(datePattern) || [];
+        const allDates = [...new Set(rawTokens.map(parseFlexibleDate).filter(Boolean))].sort();
+
+        let shelfValue = 0, shelfUnit = null;
+        const shelfPatterns = [
+            /(?:EXPIRY|EXP|BEST\s*BEFORE|USE\s*BY|USE\s*WITHIN|SHELF\s*LIFE)[A-Z\s\:\-\.]{0,20}(\d{1,3})\s*(MONTH|YR|YEAR|DAY)/,
+            /(\d{1,3})\s*(MONTH|YR|YEAR|DAY)[S]?\s*(?:FROM|AFTER)\s*(?:DATE\s*OF\s*)?(?:MFG|MFD|MANUFACTUR|PACK)/
+        ];
+        for (const rx of shelfPatterns) {
+            const m = clean.match(rx);
+            if (m) { shelfValue = Number(m[1]); shelfUnit = m[2]; break; }
+        }
+
+        const mfgKwMatch = clean.match(/(?:MANUFACTURED\s*ON|MFG|MFD|PKD|PACKED)[A-Z\s\:\-\.]{0,15}((?:\d{1,2}[\s\/\-\.])?(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s\/\-\.]*\d{2,4}|\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{1,2}[\/\-\.]\d{2,4})/);
+        const expKwMatch = clean.match(/(?:USE\s*BY|EXPIRY\s*DATE|EXP|BEST\s*BEFORE)[A-Z\s\:\-\.]{0,15}((?:\d{1,2}[\s\/\-\.])?(?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*[\s\/\-\.]*\d{2,4}|\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}|\d{1,2}[\/\-\.]\d{2,4})/);
+
+        let mfg = mfgKwMatch ? parseFlexibleDate(mfgKwMatch[1]) : null;
+        let exp = expKwMatch ? parseFlexibleDate(expKwMatch[1]) : null;
+
+        if (!mfg && !exp) {
+            if (allDates.length >= 2) { mfg = allDates[0]; exp = allDates[allDates.length - 1]; }
+            else if (allDates.length === 1) { mfg = allDates[0]; }
+        } else if (mfg && !exp && allDates.length >= 2) {
+            const later = allDates.find(d => d > mfg);
+            if (later) exp = later;
+        }
+
+        if (mfg && !exp && shelfValue > 0 && shelfUnit) {
+            if (shelfUnit.startsWith('YEAR') || shelfUnit.startsWith('YR')) exp = addMonths(mfg, shelfValue * 12);
+            else if (shelfUnit.startsWith('MONTH')) exp = addMonths(mfg, shelfValue);
+            else if (shelfUnit.startsWith('DAY')) exp = addDays(mfg, shelfValue);
+        } else if (mfg && !exp && new Date(mfg) > new Date()) {
+            exp = mfg; mfg = null;
+        }
+
+        const mrp = extractIndianMRP(rawText);
+
+        let brandName = null;
+        const brands = [
+            { k: 'DATE CROWN', v: 'Date Crown Fard Dates 500g' },
+            { k: 'FARD', v: 'Date Crown Fard Dates 500g' },
+            { k: 'TAMUR', v: 'Date Crown Fard Dates 500g' },
+            { k: 'GOODKNIGHT', v: 'Godrej Goodknight Flash Refill 45ml' },
+            { k: 'RENOFLUTHRIN', v: 'Godrej Goodknight Flash Refill 45ml' },
+            { k: 'VASELINE', v: 'Vaseline Deep Moisture Lotion 400ml' },
+            { k: 'PARLE', v: 'Parle-G Original Gluco Biscuits' },
+            { k: 'HALDIRAM', v: "Haldiram's Namkeen / Bhujia" },
+            { k: 'AASHIRVAAD', v: 'Aashirvaad Whole Wheat Atta 5kg' },
+            { k: 'MAGGI', v: 'Maggi 2-Minute Noodles' },
+            { k: 'AMUL', v: 'Amul Dairy Product' },
+            { k: 'BRITANNIA', v: 'Britannia Biscuits' },
+            { k: 'TATA', v: 'Tata Consumer Product' }
+        ];
+        for (const b of brands) {
+            if (clean.includes(b.k)) { brandName = b.v; break; }
+        }
+
+        return { barcode, mfg, exp, mrp, brandName };
+    }
+
+    async function autoScanWholePacket(event, mode = 'inventory') {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const t0 = performance.now();
+        if (mode === 'inventory') {
+            cancelEdit();
+            setProgress(30, "⚡ Reading barcode, brand, MRP & dates...");
+        } else {
+            const bStat = document.getElementById('billingScanStatus');
+            bStat.classList.remove('hidden');
+            bStat.innerText = "⚡ Scanning barcode for bill...";
+        }
+
+        const { imgElement, blob, dataUrl } = await compressForFastVision(file);
+
+        const [visualBarcode, ocrResult] = await Promise.all([
+            fastScanBarcode(file, imgElement),
+            extractPacketTextDirectly(blob, dataUrl)
+        ]);
+
+        document.getElementById('rawOcrDebug').innerText = ocrResult.text || `[${ocrResult.status}] No text extracted.`;
+
+        const parsed = extractFlexibleIndianMetadata(ocrResult.text);
+        const finalCode = visualBarcode || parsed.barcode || `ITEM-${Date.now().toString().slice(-5)}`;
+
+        if (mode === 'billing') {
+            const bStat = document.getElementById('billingScanStatus');
+            const invItem = products.find(p => p.code === finalCode);
+            if (invItem && invItem.stock > 0) {
+                addProductToBill(invItem.code, 1);
+                bStat.innerText = `✅ Added ${invItem.name} to bill!`;
+            } else {
+                bStat.innerText = `⚠️ Product (${finalCode}) live inventory mein nahi mila ya out of stock hai.`;
+            }
+            event.target.value = '';
+            return;
+        }
+
+        setProgress(80, "🧠 Auto-filling all fields...");
+        let finalName = parsed.brandName;
+        let savedCost = null;
+
+        const existing = products.find(p => p.code === finalCode);
+        if (existing) {
+            finalName = existing.name;
+            if (!parsed.mrp) parsed.mrp = existing.price;
+            if (existing.costPrice) savedCost = existing.costPrice;
+            if (!parsed.mfg && existing.mfg) parsed.mfg = existing.mfg;
+            if (!parsed.exp && existing.exp) parsed.exp = existing.exp;
+        } else if (!finalName && /^\d{8,14}$/.test(finalCode)) {
+            try {
+                const ctrl = new AbortController();
+                setTimeout(() => ctrl.abort(), 1800);
+                const r = await fetch(`https://world.openfoodfacts.org/api/v0/product/${finalCode}.json`, { signal: ctrl.signal });
+                const d = await r.json();
+                if (d.status === 1 && d.product?.product_name) {
+                    finalName = `${d.product.brands ? d.product.brands.split(',')[0] + ' ' : ''}${d.product.product_name}`.trim();
+                }
+            } catch (e) {}
+        }
+
+        highlightField('prodCode', finalCode);
+        if (finalName) highlightField('prodName', finalName);
+        if (parsed.mrp) {
+            highlightField('prodPrice', parsed.mrp);
+            highlightField('prodCost', savedCost || Math.round(parsed.mrp * 0.80));
+        }
+        if (parsed.mfg) highlightField('prodMfg', parsed.mfg);
+        if (parsed.exp) highlightField('prodExp', parsed.exp);
+        document.getElementById('prodStock').value = 1;
+
+        const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+        setProgress(100, `✅ Done in ${elapsed}s (${ocrResult.status})! Verify & Save.`);
+        event.target.value = '';
+    }
+
+    // ==================== FINTECH PROFIT, DEAD-STOCK & SALES AGGREGATION ====================
+
+    function getEffectiveCost(productOrItem) {
+        if (productOrItem.costPrice !== undefined && productOrItem.costPrice !== null && productOrItem.costPrice !== '') {
+            return Number(productOrItem.costPrice);
+        }
+        return Math.round((productOrItem.price || 0) * 0.80);
+    }
+
+    function computeProductSalesReport() {
+        const now = Date.now();
+        const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+        const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+
+        const reportMap = {};
+
+        invoices.forEach(inv => {
+            const invTime = inv.timestamp || now;
+            const ageMs = now - invTime;
+            const isWithin7d = ageMs <= SEVEN_DAYS_MS;
+            const isWithin30d = ageMs <= THIRTY_DAYS_MS;
+
+            (inv.items || []).forEach(item => {
+                if (!reportMap[item.code]) {
+                    const activeProd = products.find(p => p.code === item.code);
+                    const unitCost = item.costPrice !== undefined ? Number(item.costPrice) : (activeProd ? getEffectiveCost(activeProd) : Math.round(item.price * 0.80));
+                    reportMap[item.code] = {
+                        code: item.code,
+                        name: item.name,
+                        weeklyQty: 0,
+                        monthlyQty: 0,
+                        totalRevenue: 0,
+                        totalProfit: 0,
+                        unitCost
+                    };
+                }
+                const itemCostTotal = (item.costPrice !== undefined ? Number(item.costPrice) : reportMap[item.code].unitCost) * item.qty;
+                const itemProfit = item.total - itemCostTotal;
+
+                if (isWithin7d) reportMap[item.code].weeklyQty += item.qty;
+                if (isWithin30d) {
+                    reportMap[item.code].monthlyQty += item.qty;
+                    reportMap[item.code].totalProfit += itemProfit;
+                }
+                reportMap[item.code].totalRevenue += item.total;
+            });
+        });
+
+        return Object.values(reportMap).map(row => {
+            const activeProd = products.find(p => p.code === row.code);
+            return {
+                ...row,
+                currentStock: activeProd ? activeProd.stock : 0
+            };
+        }).sort((a, b) => b.totalProfit - a.totalProfit);
+    }
+
+    function exportSalesCSV() {
+        const rows = computeProductSalesReport();
+        if (rows.length === 0) {
+            alert("Download karne ke liye abhi koi sales data nahi hai!");
+            return;
+        }
+        let csv = "Barcode,Product Name,Weekly Sold Qty (7d),Monthly Sold Qty (30d),Total Revenue (INR),Net Profit 30d (INR),Current Stock\n";
+        rows.forEach(r => {
+            csv += `"${r.code}","${r.name.replace(/"/g, '""')}",${r.weeklyQty},${r.monthlyQty},${r.totalRevenue.toFixed(2)},${r.totalProfit.toFixed(2)},${r.currentStock}\n`;
+        });
+        const blob = new Blob([csv], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `StockPulse_Profit_Sales_Report_${new Date().toISOString().slice(0,10)}.csv`;
+        a.click();
+    }
+
+    // ==================== POS BILLING ENGINE ====================
+
+    function addProductToBill(code, qtyToAdd = 1) {
+        const invItem = products.find(p => p.code === code);
+        if (!invItem || invItem.stock <= 0) {
+            alert("Ye product abhi stock mein available nahi hai!");
+            return;
+        }
+
+        const existingCartItem = billCart.find(c => c.code === code);
+        if (existingCartItem) {
+            if (existingCartItem.qty + qtyToAdd > invItem.stock) {
+                alert(`Sirf ${invItem.stock} units stock mein available hain!`);
+                return;
+            }
+            existingCartItem.qty += qtyToAdd;
+        } else {
+            billCart.push({
+                code: invItem.code,
+                name: invItem.name,
+                costPrice: getEffectiveCost(invItem),
+                price: invItem.price,
+                qty: Math.min(qtyToAdd, invItem.stock),
+                maxStock: invItem.stock,
+                exp: invItem.exp || ''
+            });
+        }
+
+        renderBillCart();
+        switchTab('billing');
+    }
+
+    function addSelectedDropdownToBill() {
+        const code = document.getElementById('billingProductSelect').value;
+        if (!code) return;
+        addProductToBill(code, 1);
+        document.getElementById('billingProductSelect').value = '';
+    }
+
+    function updateCartQty(code, delta) {
+        const idx = billCart.findIndex(c => c.code === code);
+        if (idx === -1) return;
+        const invItem = products.find(p => p.code === code);
+        const maxAvailable = invItem ? invItem.stock : billCart[idx].maxStock;
+
+        const newQty = billCart[idx].qty + delta;
+        if (newQty <= 0) {
+            billCart.splice(idx, 1);
+        } else if (newQty > maxAvailable) {
+            alert(`Stock limit reached! Max available: ${maxAvailable}`);
+        } else {
+            billCart[idx].qty = newQty;
+        }
+        renderBillCart();
+    }
+
+    function removeFromCart(code) {
+        billCart = billCart.filter(c => c.code !== code);
+        renderBillCart();
+    }
+
+    function clearBillCart() {
+        billCart = [];
+        renderBillCart();
+    }
+
+    function renderBillCart() {
+        const tbody = document.getElementById('billCartBody');
+        document.getElementById('cartBadge').innerText = billCart.reduce((s, c) => s + c.qty, 0);
+        document.getElementById('currentBillNo').innerText = `INV-${1001 + invoices.length}`;
+        document.getElementById('currentBillDate').innerText = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+        if (billCart.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400">Bill mein koi item nahi hai. Left panel se item add karein.</td></tr>`;
+            document.getElementById('billSubtotal').innerText = '₹0.00';
+            document.getElementById('billGstAmt').innerText = '₹0.00';
+            document.getElementById('billDiscAmt').innerText = '-₹0.00';
+            document.getElementById('billGrandTotal').innerText = '₹0.00';
+            return;
+        }
+
+        let subtotal = 0;
+        tbody.innerHTML = '';
+        billCart.forEach((item, index) => {
+            const lineTotal = item.price * item.qty;
+            subtotal += lineTotal;
+            tbody.innerHTML += `
+                <tr>
+                    <td class="py-2.5 px-3 text-slate-500">${index + 1}</td>
+                    <td class="py-2.5 px-3">
+                        <div class="font-semibold text-slate-800">${item.name}</div>
+                        <div class="text-[10px] font-mono text-slate-400">${item.code} ${item.exp ? `• EXP: ${item.exp}` : ''}</div>
+                    </td>
+                    <td class="py-2.5 px-3 text-right">₹${item.price.toFixed(2)}</td>
+                    <td class="py-2.5 px-3 text-center">
+                        <div class="inline-flex items-center border border-slate-300 rounded">
+                            <button onclick="updateCartQty('${item.code}', -1)" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 font-bold">-</button>
+                            <span class="px-2.5 py-0.5 font-semibold">${item.qty}</span>
+                            <button onclick="updateCartQty('${item.code}', 1)" class="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 font-bold">+</button>
+                        </div>
+                    </td>
+                    <td class="py-2.5 px-3 text-right font-semibold">₹${lineTotal.toFixed(2)}</td>
+                    <td class="py-2.5 px-3 text-center">
+                        <button onclick="removeFromCart('${item.code}')" class="text-rose-500 hover:text-rose-700 font-bold">✕</button>
+                    </td>
+                </tr>
+            `;
+        });
+
+        const discount = Number(document.getElementById('billDiscount').value) || 0;
+        const gstRate = Number(document.getElementById('billGst').value) || 0;
+        const gstAmt = (subtotal * gstRate) / 100;
+        const grandTotal = Math.max(0, subtotal + gstAmt - discount);
+
+        document.getElementById('billSubtotal').innerText = `₹${subtotal.toFixed(2)}`;
+        document.getElementById('billGstAmt').innerText = `₹${gstAmt.toFixed(2)}`;
+        document.getElementById('billDiscAmt').innerText = `-₹${discount.toFixed(2)}`;
+        document.getElementById('billGrandTotal').innerText = `₹${grandTotal.toFixed(2)}`;
+    }
+
+    function completeCheckout(sendWhatsAppNow = false) {
+        if (billCart.length === 0) {
+            alert("Bill generate karne ke liye pehle kam se kam 1 product add karein!");
+            return;
+        }
+
+        const billNo = `INV-${1001 + invoices.length}`;
+        const customerName = document.getElementById('custName').value.trim() || 'Walk-in Customer';
+        const customerPhone = document.getElementById('custPhone').value.trim();
+        const paymentMode = document.getElementById('paymentMode').value;
+        const discount = Number(document.getElementById('billDiscount').value) || 0;
+        const gstRate = Number(document.getElementById('billGst').value) || 0;
+
+        if (paymentMode === 'Udhaar (Credit)' && !customerName) {
+            alert("Udhaar bill ke liye Customer Name zaroori hai!");
+            return;
+        }
+
+        let subtotal = 0;
+        let totalCost = 0;
+        const billedItemsSnapshot = [];
+
+        billCart.forEach(cartItem => {
+            subtotal += cartItem.price * cartItem.qty;
+            totalCost += cartItem.costPrice * cartItem.qty;
+            billedItemsSnapshot.push({
+                code: cartItem.code,
+                name: cartItem.name,
+                costPrice: cartItem.costPrice,
+                price: cartItem.price,
+                qty: cartItem.qty,
+                total: cartItem.price * cartItem.qty
+            });
+
+            const invIdx = products.findIndex(p => p.code === cartItem.code);
+            if (invIdx > -1) {
+                products[invIdx].stock -= cartItem.qty;
+                products[invIdx].weeklySales[3] += cartItem.qty;
+            }
+        });
+
+        products = products.filter(p => p.stock > 0);
+
+        const gstAmt = (subtotal * gstRate) / 100;
+        const grandTotal = Math.max(0, subtotal + gstAmt - discount);
+        const netBillProfit = (subtotal - discount) - totalCost;
+
+        const newInvoice = {
+            billNo,
+            timestamp: Date.now(),
+            date: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+            customerName,
+            customerPhone: customerPhone || 'N/A',
+            paymentMode,
+            udhaarSettled: paymentMode !== 'Udhaar (Credit)',
+            items: billedItemsSnapshot,
+            subtotal,
+            gstAmt,
+            discount,
+            grandTotal,
+            netBillProfit
+        };
+
+        invoices.unshift(newInvoice);
+        billCart = [];
+        document.getElementById('custName').value = '';
+        document.getElementById('custPhone').value = '';
+        document.getElementById('billDiscount').value = 0;
+
+        saveData();
+        refreshBillingControls();
+        renderBillCart();
+
+        if (sendWhatsAppNow) {
+            sendInvoiceOnWhatsApp(billNo);
+        } else {
+            alert(`✅ Bill ${billNo} (₹${grandTotal.toFixed(2)}) saved! Stock inventory se deduct ho gaya hai.`);
+        }
+    }
+
+    function viewAndPrintInvoice(billNo) {
+        const inv = invoices.find(i => i.billNo === billNo);
+        if (!inv) return;
+        const win = window.open('', '_blank', 'width=420,height=600');
+        win.document.write(`
+            <html><head><title>${inv.billNo}</title>
+            <style>body{font-family:monospace;padding:20px;font-size:12px;} table{width:100%;border-collapse:collapse;margin:10px 0;} td,th{border-bottom:1px dashed #999;padding:5px 0;text-align:left;} .right{text-align:right;}</style>
+            </head><body>
+            <h2 style="text-align:center;margin:0;">STOCKPULSE RETAIL</h2>
+            <p style="text-align:center;margin:2px 0 12px;">Tax Invoice / Cash Memo</p>
+            <div><b>Bill No:</b> ${inv.billNo}</div>
+            <div><b>Date:</b> ${inv.date}</div>
+            <div><b>Customer:</b> ${inv.customerName} (${inv.customerPhone})</div>
+            <div><b>Payment:</b> ${inv.paymentMode}</div>
+            <table>
+                <thead><tr><th>Item</th><th>Qty</th><th class="right">Amt</th></tr></thead>
+                <tbody>
+                    ${inv.items.map(it => `<tr><td>${it.name}</td><td>${it.qty}x${it.price}</td><td class="right">₹${it.total.toFixed(2)}</td></tr>`).join('')}
+                </tbody>
+            </table>
+            <div class="right">Subtotal: ₹${inv.subtotal.toFixed(2)}</div>
+            <div class="right">GST: ₹${inv.gstAmt.toFixed(2)}</div>
+            <div class="right">Discount: -₹${inv.discount.toFixed(2)}</div>
+            <h3 class="right">TOTAL: ₹${inv.grandTotal.toFixed(2)}</h3>
+            <p style="text-align:center;margin-top:20px;">Thank you for shopping!</p>
+            <script>window.print();<\/script>
+            </body></html>
+        `);
+    }
+
+    function refreshBillingControls() {
+        const select = document.getElementById('billingProductSelect');
+        const chips = document.getElementById('quickBillChips');
+        select.innerHTML = `<option value="">-- Choose In-Stock Product (${products.length} available) --</option>`;
+        chips.innerHTML = '';
+
+        products.forEach(p => {
+            select.innerHTML += `<option value="${p.code}">${p.name} — ₹${p.price} (Stock: ${p.stock})</option>`;
+            chips.innerHTML += `
+                <button onclick="addProductToBill('${p.code}', 1)" class="px-2.5 py-1 bg-white hover:bg-blue-50 border border-slate-300 rounded text-[11px] font-medium text-slate-700 shadow-2xs">
+                    + ${p.name} <span class="text-emerald-600 font-bold">(₹${p.price})</span>
+                </button>
+            `;
+        });
+
+        // Render Pending Udhaar Ledger
+        const pendingUdhaarBills = invoices.filter(i => i.paymentMode === 'Udhaar (Credit)' && !i.udhaarSettled);
+        const udhaarEl = document.getElementById('udhaarList');
+        document.getElementById('udhaarCountBadge').innerText = `${pendingUdhaarBills.length} Pending`;
+
+        if (pendingUdhaarBills.length === 0) {
+            udhaarEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-3">Abhi koi pending udhaar nahi hai.</p>`;
+        } else {
+            udhaarEl.innerHTML = pendingUdhaarBills.map(inv => `
+                <div class="p-2.5 bg-purple-50 border border-purple-200 rounded-lg text-xs space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-purple-950">${inv.customerName} <span class="font-normal text-purple-700">(${inv.customerPhone})</span></span>
+                        <span class="font-bold text-rose-600">₹${inv.grandTotal.toFixed(2)}</span>
+                    </div>
+                    <div class="flex justify-between items-center text-[11px] text-slate-600">
+                        <span>${inv.billNo} • ${inv.date}</span>
+                        <div class="space-x-1.5">
+                            <button onclick="sendUdhaarReminderWhatsApp('${inv.billNo}')" class="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-medium">📲 Reminder</button>
+                            <button onclick="markUdhaarPaid('${inv.billNo}')" class="px-2 py-0.5 bg-slate-800 hover:bg-slate-900 text-white rounded font-medium">✓ Paid</button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Render All Billed Invoices with 1-Click WhatsApp Share
+        const histEl = document.getElementById('invoiceHistoryList');
+        document.getElementById('invoiceCountLabel').innerText = `${invoices.length} Invoices`;
+
+        if (invoices.length === 0) {
+            histEl.innerHTML = `<p class="text-xs text-slate-400 text-center py-4">Abhi koi bill generate nahi hua hai.</p>`;
+        } else {
+            histEl.innerHTML = invoices.map(inv => {
+                const isPending = inv.paymentMode === 'Udhaar (Credit)' && !inv.udhaarSettled;
+                return `
+                <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-1">
+                    <div class="flex justify-between items-center">
+                        <span class="font-mono font-bold text-blue-700">${inv.billNo}</span>
+                        <div>
+                            <span class="font-bold text-slate-800">₹${inv.grandTotal.toFixed(2)}</span>
+                            <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded font-semibold ${isPending ? 'bg-purple-100 text-purple-800' : 'bg-emerald-100 text-emerald-800'}">
+                                ${isPending ? 'Udhaar' : 'Paid'}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="flex justify-between text-[11px] text-slate-500">
+                        <span>${inv.customerName} • ${inv.customerPhone}</span>
+                        <span>${inv.date}</span>
+                    </div>
+                    <div class="text-[11px] text-slate-700 pt-1 border-t border-slate-200">
+                        <b>Items:</b> ${inv.items.map(i => `${i.name} (x${i.qty})`).join(', ')}
+                    </div>
+                    <div class="flex justify-end gap-2 pt-1.5">
+                        <button onclick="sendInvoiceOnWhatsApp('${inv.billNo}')" class="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[11px] font-semibold">
+                            📲 WhatsApp Bill
+                        </button>
+                        <button onclick="viewAndPrintInvoice('${inv.billNo}')" class="px-2 py-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded text-[11px] font-medium">
+                            🖨️ Print
+                        </button>
+                    </div>
+                </div>
+            `}).join('');
+        }
+    }
+
+    // ==================== INVENTORY CRUD & FINTECH RENDERING ====================
+
+    function editProduct(code) {
+        const p = products.find(item => item.code === code);
+        if (!p) return;
+
+        document.getElementById('editingOriginalCode').value = p.code;
+        document.getElementById('prodCode').value = p.code;
+        document.getElementById('prodName').value = p.name;
+        document.getElementById('prodCost').value = getEffectiveCost(p);
+        document.getElementById('prodPrice').value = p.price;
+        document.getElementById('prodStock').value = p.stock;
+        document.getElementById('prodMfg').value = p.mfg || '';
+        document.getElementById('prodExp').value = p.exp || '';
+
+        document.getElementById('formHeading').innerText = `✏️ Editing: ${p.name}`;
+        document.getElementById('stockLabel').innerText = "Total Stock *";
+        document.getElementById('submitBtn').innerText = "✓ Update Product";
+        document.getElementById('submitBtn').className = "w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md font-semibold text-xs tracking-wide transition shadow-sm";
+        document.getElementById('cancelEditBtn').classList.remove('hidden');
+        document.getElementById('formCard').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function cancelEdit() {
+        document.getElementById('editingOriginalCode').value = '';
+        document.getElementById('productForm').reset();
+        document.getElementById('prodStock').value = 1;
+        document.getElementById('formHeading').innerText = "1-Step Packet Entry";
+        document.getElementById('stockLabel').innerText = "Add Qty *";
+        document.getElementById('submitBtn').innerText = "✓ Save to Live Inventory";
+        document.getElementById('submitBtn').className = "w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md font-semibold text-xs tracking-wide transition shadow-sm";
+        document.getElementById('cancelEditBtn').classList.add('hidden');
+    }
+
+    function saveProduct(e) {
+        e.preventDefault();
+        const originalCode = document.getElementById('editingOriginalCode').value;
+        const code = document.getElementById('prodCode').value.trim();
+        const name = document.getElementById('prodName').value.trim();
+        const price = Number(document.getElementById('prodPrice').value);
+        const rawCost = document.getElementById('prodCost').value;
+        const costPrice = rawCost !== '' ? Number(rawCost) : Math.round(price * 0.80);
+        const stock = Number(document.getElementById('prodStock').value);
+        const mfg = document.getElementById('prodMfg').value;
+        const exp = document.getElementById('prodExp').value;
+
+        if (originalCode) {
+            const idx = products.findIndex(p => p.code === originalCode);
+            if (idx > -1) {
+                products[idx] = { ...products[idx], code, name, costPrice, price, stock, mfg, exp };
+            }
+            cancelEdit();
+        } else {
+            const idx = products.findIndex(p => p.code === code);
+            if (idx > -1) {
+                products[idx].name = name;
+                products[idx].costPrice = costPrice;
+                products[idx].price = price;
+                products[idx].stock += stock;
+                if (mfg) products[idx].mfg = mfg;
+                if (exp) products[idx].exp = exp;
+            } else {
+                products.push({ code, name, costPrice, price, stock, mfg, exp, weeklySales: [0, 0, 0, 0] });
+            }
+            document.getElementById('productForm').reset();
+            document.getElementById('prodStock').value = 1;
+        }
+
+        products = products.filter(p => p.stock > 0);
+        document.getElementById('progressBarBox').classList.add('hidden');
+        saveData();
+    }
+
+    function deleteItem(code) {
+        products = products.filter(p => p.code !== code);
+        if (document.getElementById('editingOriginalCode').value === code) cancelEdit();
+        saveData();
+    }
+
+    function getExpiryDays(expStr) {
+        if (!expStr) return null;
+        return Math.ceil((new Date(expStr) - new Date()) / (1000 * 60 * 60 * 24));
+    }
+
+    function renderAll() {
+        let totalStockRetailVal = 0, deadStockCapitalLocked = 0, lowStockCount = 0, nearExpiryCount = 0;
+        const tbody = document.getElementById('inventoryTableBody');
+        tbody.innerHTML = '';
+
+        const salesReport = computeProductSalesReport();
+        const monthlyTotalRev = invoices.filter(i => (Date.now() - (i.timestamp || Date.now())) <= 30 * 86400000).reduce((s, i) => s + i.grandTotal, 0);
+        const monthlyNetProfit = salesReport.reduce((s, r) => s + r.totalProfit, 0);
+        const pendingUdhaarAmt = invoices.filter(i => i.paymentMode === 'Udhaar (Credit)' && !i.udhaarSettled).reduce((s, i) => s + i.grandTotal, 0);
+
+        document.getElementById('itemCountBadge').innerText = `${products.length} Products`;
+
+        const deadStockItems = [];
+
+        if (products.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400">Abhi koi product stock mein nahi hai. Left box se stock add karein.</td></tr>`;
+        } else {
+            products.forEach(p => {
+                const cost = getEffectiveCost(p);
+                const marginPct = p.price > 0 ? Math.round(((p.price - cost) / p.price) * 100) : 0;
+                const salesEntry = salesReport.find(r => r.code === p.code);
+                const sold30d = salesEntry ? salesEntry.monthlyQty : 0;
+                const expDays = getExpiryDays(p.exp);
+
+                totalStockRetailVal += p.price * p.stock;
+
+                if (sold30d === 0) {
+                    const lockedAmt = cost * p.stock;
+                    deadStockCapitalLocked += lockedAmt;
+                    deadStockItems.push({ ...p, cost, lockedAmt });
+                }
+
+                const isLow = p.stock <= 2;
+                if (isLow) lowStockCount++;
+                if (expDays !== null && expDays <= 15) nearExpiryCount++;
+
+                let dateBadge = `<span class="text-slate-400">N/A</span>`;
+                if (p.exp) {
+                    const colorClass = expDays < 0 ? 'bg-rose-100 text-rose-800' : (expDays <= 15 ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-700');
+                    dateBadge = `
+                        <div class="text-[11px]">
+                            ${p.mfg ? `<div class="text-slate-500">MFG: ${p.mfg}</div>` : ''}
+                            <span class="px-1.5 py-0.5 rounded font-medium ${colorClass}">
+                                EXP: ${p.exp} ${expDays < 0 ? '(Expired)' : `(${expDays}d)`}
+                            </span>
+                        </div>`;
+                }
+
+                tbody.innerHTML += `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-3 px-4 font-mono text-slate-600">${p.code}</td>
+                        <td class="py-3 px-4">
+                            <div class="font-semibold text-slate-800">${p.name}</div>
+                            ${sold30d === 0 ? `<span class="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">0 Sold (Dead Stock)</span>` : ''}
+                        </td>
+                        <td class="py-3 px-4">
+                            <div class="text-[11px] text-slate-500">Cost: ₹${cost}</div>
+                            <div class="font-semibold text-slate-900">MRP: ₹${p.price}</div>
+                        </td>
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded text-[11px] font-bold ${marginPct >= 15 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">
+                                ${marginPct}%
+                            </span>
+                        </td>
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded font-semibold ${isLow ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-800'}">
+                                ${p.stock}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4">${dateBadge}</td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                            <button onclick="addProductToBill('${p.code}', 1)" class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded font-medium">+ Bill</button>
+                            <button onclick="editProduct('${p.code}')" class="px-2 py-1 bg-slate-200 hover:bg-blue-600 hover:text-white text-slate-700 rounded font-medium">✏️</button>
+                            <button onclick="deleteItem('${p.code}')" class="px-1.5 py-1 text-slate-400 hover:text-rose-600">✕</button>
+                        </td>
+                    </tr>`;
+            });
+        }
+
+        const soldTbody = document.getElementById('soldReportTableBody');
+        soldTbody.innerHTML = '';
+
+        if (salesReport.length === 0) {
+            soldTbody.innerHTML = `<tr><td colspan="6" class="py-6 text-center text-slate-400">Abhi tak koi product bill nahi hua hai. WhatsApp POS se bill banate hi yahan Profit aur Quantity dikhegi.</td></tr>`;
+        } else {
+            salesReport.forEach(item => {
+                const statusBadge = item.currentStock > 0
+                    ? `<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-medium">In Stock (${item.currentStock})</span>`
+                    : `<span class="px-2 py-0.5 bg-slate-200 text-slate-700 rounded font-medium">Sold Out (0)</span>`;
+
+                soldTbody.innerHTML += `
+                    <tr class="hover:bg-slate-50">
+                        <td class="py-2.5 px-4 font-semibold text-slate-800">${item.name}</td>
+                        <td class="py-2.5 px-4 text-center font-bold text-emerald-700">${item.weeklyQty}</td>
+                        <td class="py-2.5 px-4 text-center font-bold text-blue-700">${item.monthlyQty}</td>
+                        <td class="py-2.5 px-4 text-right font-medium">₹${item.totalRevenue.toFixed(2)}</td>
+                        <td class="py-2.5 px-4 text-right font-bold ${item.totalProfit >= 0 ? 'text-emerald-600' : 'text-rose-600'}">+₹${item.totalProfit.toFixed(2)}</td>
+                        <td class="py-2.5 px-4 text-center">${statusBadge}</td>
+                    </tr>
+                `;
+            });
+        }
+
+        const insightsBox = document.getElementById('mathInsightsBox');
+        let insightHtml = '';
+
+        if (salesReport.length > 0) {
+            const topProfitItem = salesReport[0];
+            insightHtml += `
+                <div class="p-2.5 bg-emerald-50 border border-emerald-200 rounded text-emerald-900">
+                    <b>💰 Highest Profit Driver:</b> ${topProfitItem.name} ne <b>+₹${topProfitItem.totalProfit.toFixed(0)}</b> net profit kamaya (${topProfitItem.monthlyQty} units sold).
+                </div>`;
+        }
+
+        if (deadStockItems.length > 0) {
+            const worstDead = deadStockItems.sort((a, b) => b.lockedAmt - a.lockedAmt)[0];
+            const breakEvenPrice = Math.ceil(worstDead.cost * 1.05);
+            insightHtml += `
+                <div class="p-2.5 bg-amber-50 border border-amber-200 rounded text-amber-900">
+                    <b>🔒 Dead-Stock Capital Locked (₹${deadStockCapitalLocked.toLocaleString('en-IN')}):</b> <b>${worstDead.name}</b> mein ₹${worstDead.lockedAmt} phansa hai. Cash free karne ke liye <b>₹${breakEvenPrice}</b> (Clearance Offer) par bechein.
+                </div>`;
+        }
+
+        const expiringItems = products.filter(p => getExpiryDays(p.exp) !== null && getExpiryDays(p.exp) <= 15);
+        if (expiringItems.length > 0) {
+            const topSellerName = salesReport.length > 0 ? salesReport[0].name : 'Top Selling Item';
+            insightHtml += `
+                <div class="p-2.5 bg-rose-50 border border-rose-200 rounded text-rose-900">
+                    <b>🎁 Near-Expiry Combo Suggester:</b> <b>${expiringItems[0].name}</b> (${getExpiryDays(expiringItems[0].exp)}d left) ko <b>${topSellerName}</b> ke saath combo pack mein bundle karke clear karein!
+                </div>`;
+        }
+
+        if (!insightHtml) {
+            insightHtml = `<div class="p-3 bg-slate-50 rounded text-slate-500">Products aur bills add hone par yahan Profit Margins, Dead-Stock Cash Lock aur Expiry Combo recommendations dikhengi.</div>`;
+        }
+        insightsBox.innerHTML = insightHtml;
+
+        document.getElementById('kpiStockValue').innerText = `₹${totalStockRetailVal.toLocaleString('en-IN')}`;
+        document.getElementById('kpiDeadCapital').innerText = `₹${deadStockCapitalLocked.toLocaleString('en-IN')}`;
+        document.getElementById('kpiMonthlySales').innerText = `₹${monthlyTotalRev.toLocaleString('en-IN')}`;
+        document.getElementById('kpiNetProfit').innerText = `₹${monthlyNetProfit.toLocaleString('en-IN')}`;
+        document.getElementById('kpiUdhaarTotal').innerText = `₹${pendingUdhaarAmt.toLocaleString('en-IN')}`;
+        document.getElementById('kpiNearExpiry').innerText = `${lowStockCount + nearExpiryCount} Alerts`;
+
+        refreshBillingControls();
+        renderBillCart();
+        updateProfitChart(salesReport);
+    }
+
+    function updateProfitChart(salesReport) {
+        const top5 = salesReport.slice(0, 5);
+        const labels = top5.length ? top5.map(r => r.name.slice(0, 15)) : ['No Sales Yet'];
+        const revData = top5.length ? top5.map(r => r.totalRevenue) : [0];
+        const profitData = top5.length ? top5.map(r => r.totalProfit) : [0];
+
+        const ctx = document.getElementById('salesChart').getContext('2d');
+        if (salesChart) salesChart.destroy();
+        salesChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [
+                    { label: 'Total Revenue (₹)', data: revData, backgroundColor: '#3b82f6', borderRadius: 4 },
+                    { label: 'Net Profit (₹)', data: profitData, backgroundColor: '#10b981', borderRadius: 4 }
+                ]
+            },
+            options: {
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } } },
+                scales: { y: { beginAtZero: true } }
+            }
+        });
+    }
+
+    function handleQuery() {
+        const input = document.getElementById('userQuery');
+        const q = input.value.trim().toLowerCase();
+        if (!q) return;
+
+        const chatBox = document.getElementById('chatBox');
+        chatBox.innerHTML += `<div class="text-right text-blue-700 font-medium">You: ${input.value}</div>`;
+
+        const salesReport = computeProductSalesReport();
+        const totalProfit = salesReport.reduce((s, r) => s + r.totalProfit, 0);
+        const deadItems = products.filter(p => !salesReport.some(r => r.code === p.code && r.monthlyQty > 0));
+        const deadCapital = deadItems.reduce((s, p) => s + (getEffectiveCost(p) * p.stock), 0);
+        const pendingUdhaar = invoices.filter(i => i.paymentMode === 'Udhaar (Credit)' && !i.udhaarSettled);
+
+        let reply = "Ask about: 'udhaar', 'profit', 'dead stock', 'sold items', 'top product', ya 'expiry'.";
+
+        if (q.includes('udhaar') || q.includes('credit') || q.includes('pending')) {
+            const sum = pendingUdhaar.reduce((s, i) => s + i.grandTotal, 0);
+            reply = pendingUdhaar.length
+                ? `📒 Kul <b>${pendingUdhaar.length} customers</b> par <b>₹${sum.toFixed(2)}</b> udhaar baaki hai: ${pendingUdhaar.map(i => `${i.customerName} (₹${i.grandTotal})`).join(', ')}.`
+                : "Badhiya! Abhi kisi customer par udhaar baaki nahi hai.";
+        } else if (q.includes('profit') || q.includes('munafa') || q.includes('margin')) {
+            reply = salesReport.length
+                ? `💰 Total 30-Day Net Profit: <b>₹${totalProfit.toFixed(2)}</b>. Sabse zyada profit <b>${salesReport[0].name}</b> (+₹${salesReport[0].totalProfit.toFixed(2)}) se hua hai.`
+                : "Abhi tak koi bill generate nahi hua hai.";
+        } else if (q.includes('dead') || q.includes('lock') || q.includes('unsold')) {
+            reply = deadItems.length
+                ? `🔒 <b>${deadItems.length} Dead-Stock items</b> mein kul <b>₹${deadCapital.toLocaleString('en-IN')}</b> capital block hai: ${deadItems.map(i => i.name).join(', ')}.`
+                : "Koi bhi dead-stock item nahi hai, saara inventory move ho raha hai.";
+        } else if (q.includes('sold') || q.includes('report')) {
+            reply = salesReport.length
+                ? salesReport.map(r => `• <b>${r.name}</b>: 7d: ${r.weeklyQty} qty | 30d: ${r.monthlyQty} qty | Profit: +₹${r.totalProfit.toFixed(0)}`).join('<br>')
+                : "Abhi koi product sell nahi hua hai.";
+        } else if (q.includes('top') || q.includes('best')) {
+            reply = salesReport.length ? `🏆 Top Product: <b>${salesReport[0].name}</b> (${salesReport[0].monthlyQty} sold, Profit: +₹${salesReport[0].totalProfit.toFixed(0)}).` : "No sales yet.";
+        } else if (q.includes('expir')) {
+            const exp = products.filter(p => getExpiryDays(p.exp) !== null && getExpiryDays(p.exp) <= 15).map(p => `${p.name} (${p.exp})`);
+            reply = exp.length ? `⚠️ Near expiry: <b>${exp.join(', ')}</b>` : "Koi bhi item agle 15 din mein expire nahi ho raha.";
+        }
+
+        chatBox.innerHTML += `<div class="text-slate-800">Bot: ${reply}</div>`;
+        chatBox.scrollTop = chatBox.scrollHeight;
+        input.value = '';
+    }
+
+    renderAll();
+</script>
+</body>
+</html>
